@@ -182,6 +182,7 @@ const INITIAL_STATE: SaasState = {
       image_url: "https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?w=600&auto=format&fit=crop&q=80",
       is_available: true,
       prep_time_mins: 15,
+      badge: "Bestseller",
     },
     {
       id: "m-2",
@@ -194,6 +195,7 @@ const INITIAL_STATE: SaasState = {
       image_url: "https://images.unsplash.com/photo-1610057099443-fde8c4d50f91?w=600&auto=format&fit=crop&q=80",
       is_available: true,
       prep_time_mins: 18,
+      badge: "Chef's Pick",
     },
     {
       id: "m-3",
@@ -206,6 +208,7 @@ const INITIAL_STATE: SaasState = {
       image_url: "https://images.unsplash.com/photo-1585937421612-70a008356fbe?w=600&auto=format&fit=crop&q=80",
       is_available: true,
       prep_time_mins: 20,
+      badge: "Bestseller",
     },
     {
       id: "m-4",
@@ -255,6 +258,7 @@ const INITIAL_STATE: SaasState = {
       image_url: "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?w=600&auto=format&fit=crop&q=80",
       is_available: true,
       prep_time_mins: 20,
+      badge: "Bestseller",
     },
   ],
   orders: [

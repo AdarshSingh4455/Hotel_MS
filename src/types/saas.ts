@@ -85,6 +85,7 @@ export interface MenuItem {
   image_url: string;
   is_available: boolean;
   prep_time_mins: number;
+  badge?: "Bestseller" | "Chef's Pick";
 }
 
 export interface OrderItem {

@@ -12,9 +12,11 @@ interface BeforeInstallPromptEvent extends Event {
 export function PwaInstallButton({
   variant = "outline",
   className = "",
+  iconOnly = false,
 }: {
   variant?: "default" | "outline" | "secondary" | "ghost";
   className?: string;
+  iconOnly?: boolean;
 }) {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -51,12 +53,15 @@ export function PwaInstallButton({
 
   return (
     <Button
-      size="sm"
+      size={iconOnly ? "icon" : "sm"}
       variant={variant}
       onClick={handleInstall}
+      aria-label="Install PWA"
+      title="Install PWA"
       className={className}
     >
-      <Download className="h-3.5 w-3.5" /> Install PWA
+      <Download className="h-3.5 w-3.5" />
+      {!iconOnly && " Install PWA"}
     </Button>
   );
 }
