@@ -33,6 +33,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import {
+  ExpandableSearch,
+  GlidingTabs,
+  HoldToConfirmButton,
+  SquashToggle,
+} from "@/components/ui/micro-interactions";
 
 function StaffDashboardContent() {
   const searchParams = useSearchParams();
@@ -112,6 +118,10 @@ function StaffDashboardContent() {
   // Add Room form
   const [newRoomNum, setNewRoomNum] = useState("");
   const [newRoomRate, setNewRoomRate] = useState("3000");
+  const [staffSearch, setStaffSearch] = useState("");
+  const [roomStatusFilter, setRoomStatusFilter] = useState<
+    "all" | RoomStatus
+  >("all");
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -302,6 +312,11 @@ function StaffDashboardContent() {
           </div>
 
           <div className="flex items-center gap-2">
+            <ExpandableSearch
+              value={staffSearch}
+              onChange={setStaffSearch}
+              placeholder="Search orders, rooms..."
+            />
             <Button
               size="sm"
               variant="outline"
@@ -338,32 +353,35 @@ function StaffDashboardContent() {
           </div>
         </div>
 
-        {/* Owner Navigation Tabs */}
+        {/* Owner Navigation Tabs (Gliding Pill) */}
         {isOwnerOrManager && (
-          <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2">
-            {[
-              { id: "orders", label: "Live Orders / KDS", show: tenant.enable_restaurant },
-              { id: "requests", label: "Waiter & Service Calls", show: true },
-              { id: "rooms", label: "Room Board", show: tenant.enable_hotel },
-              { id: "menu", label: "Menu & Stock", show: tenant.enable_restaurant },
-              { id: "billing", label: "Print Billing & GST", show: true },
-            ]
-              .filter((t) => t.show)
-              .map((t) => (
-                <Button
-                  key={t.id}
-                  size="sm"
-                  variant={ownerTab === t.id ? "default" : "ghost"}
-                  onClick={() =>
-                    setOwnerTab(
-                      t.id as "orders" | "requests" | "rooms" | "menu" | "billing"
-                    )
-                  }
-                  className="text-xs whitespace-nowrap"
-                >
-                  {t.label}
-                </Button>
-              ))}
+          <div className="mx-auto max-w-6xl px-4 pb-2.5 overflow-x-auto">
+            <GlidingTabs
+              layoutGroupId="staff-owner-tabs"
+              value={ownerTab}
+              onChange={(val) =>
+                setOwnerTab(
+                  val as "orders" | "requests" | "rooms" | "menu" | "billing"
+                )
+              }
+              options={[
+                {
+                  id: "orders",
+                  label: "Live Orders / KDS",
+                  show: tenant.enable_restaurant,
+                },
+                { id: "requests", label: "Waiter & Service Calls", show: true },
+                { id: "rooms", label: "Room Board", show: tenant.enable_hotel },
+                {
+                  id: "menu",
+                  label: "Menu & Stock",
+                  show: tenant.enable_restaurant,
+                },
+                { id: "billing", label: "Print Billing & GST", show: true },
+              ]
+                .filter((t) => t.show)
+                .map(({ id, label }) => ({ id, label }))}
+            />
           </div>
         )}
       </header>
@@ -453,7 +471,16 @@ function StaffDashboardContent() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {tenantOrders.map((order) => (
+              {tenantOrders
+                .filter((o) => {
+                  const q = staffSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    o.order_number.toLowerCase().includes(q) ||
+                    o.source_label.toLowerCase().includes(q)
+                  );
+                })
+                .map((order) => (
                 <Card
                   key={order.id}
                   className={
@@ -529,6 +556,16 @@ function StaffDashboardContent() {
                         >
                           Mark Served
                         </Button>
+                      )}
+                      {(order.status === "pending" ||
+                        order.status === "preparing") && (
+                        <HoldToConfirmButton
+                          label="Cancel Order"
+                          holdingLabel="Hold to Cancel..."
+                          onConfirm={() =>
+                            updateOrderStatus(order.id, "cancelled")
+                          }
+                        />
                       )}
                     </div>
                   </CardContent>
@@ -649,8 +686,31 @@ function StaffDashboardContent() {
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <GlidingTabs
+                layoutGroupId="staff-room-filter"
+                value={roomStatusFilter}
+                onChange={setRoomStatusFilter}
+                options={[
+                  { id: "all", label: "All Rooms" },
+                  { id: "available", label: "Available" },
+                  { id: "occupied", label: "Occupied" },
+                  { id: "cleaning", label: "Cleaning" },
+                  { id: "maintenance", label: "Maintenance" },
+                ]}
+              />
+            </div>
+
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {rooms.map((room) => (
+              {rooms
+                .filter((r) => {
+                  if (roomStatusFilter !== "all" && r.status !== roomStatusFilter)
+                    return false;
+                  const q = staffSearch.trim().toLowerCase();
+                  if (q && !r.room_number.toLowerCase().includes(q)) return false;
+                  return true;
+                })
+                .map((room) => (
                 <Card key={room.id} className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <div>
@@ -706,6 +766,21 @@ function StaffDashboardContent() {
                         {st}
                       </Button>
                     ))}
+                    {room.status === "occupied" && (
+                      <HoldToConfirmButton
+                        label="Checkout Room"
+                        holdingLabel="Checking Out..."
+                        onConfirm={() =>
+                          updateRoom(room.id, {
+                            status: "cleaning",
+                            current_guest_name: null,
+                            expected_free_at: new Date(
+                              Date.now() + 30 * 60 * 1000
+                            ).toISOString(),
+                          })
+                        }
+                      />
+                    )}
                   </div>
                 </Card>
               ))}
@@ -731,13 +806,11 @@ function StaffDashboardContent() {
                   onChange={(e) => setNewItemPrice(e.target.value)}
                   className="w-28 h-9"
                 />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setNewItemVeg((v) => !v)}
-                >
-                  {newItemVeg ? "● Veg" : "● Non-Veg"}
-                </Button>
+                <SquashToggle
+                  checked={newItemVeg}
+                  onChange={setNewItemVeg}
+                  label={newItemVeg ? "Veg" : "Non-Veg"}
+                />
                 <Button
                   size="sm"
                   onClick={() => {
@@ -763,28 +836,35 @@ function StaffDashboardContent() {
             </Card>
 
             <div className="grid gap-3 md:grid-cols-2">
-              {menuItems.map((item) => (
-                <Card key={item.id} className="p-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <UtensilsCrossed className="h-4 w-4 text-slate-400 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold truncate">
-                        {item.name}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {formatINR(item.price)} • {item.is_veg ? "Veg" : "Non-Veg"}
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant={item.is_available ? "outline" : "destructive"}
-                    onClick={() => toggleMenuItemAvailability(item.id)}
+              {menuItems
+                .filter((item) => {
+                  const q = staffSearch.trim().toLowerCase();
+                  return !q || item.name.toLowerCase().includes(q);
+                })
+                .map((item) => (
+                  <Card
+                    key={item.id}
+                    className="p-3 flex items-center justify-between gap-3"
                   >
-                    {item.is_available ? "In Stock" : "Out of Stock"}
-                  </Button>
-                </Card>
-              ))}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <UtensilsCrossed className="h-4 w-4 text-slate-400 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold truncate">
+                          {item.name}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {formatINR(item.price)} •{" "}
+                          {item.is_veg ? "Veg" : "Non-Veg"}
+                        </p>
+                      </div>
+                    </div>
+                    <SquashToggle
+                      checked={item.is_available}
+                      onChange={() => toggleMenuItemAvailability(item.id)}
+                      label={item.is_available ? "In Stock" : "Out"}
+                    />
+                  </Card>
+                ))}
             </div>
           </section>
         )}

@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import QRCode from "qrcode";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   BedDouble,
   BellRing,
@@ -25,6 +26,14 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PwaInstallButton } from "@/components/pwa-install-banner";
+import {
+  ExpandableSearch,
+  GlidingTabs,
+  MenuCardSkeleton,
+  ProgressActionButton,
+  SkeletonImage,
+  SquashToggle,
+} from "@/components/ui/micro-interactions";
 
 function GuestAppContent() {
   const searchParams = useSearchParams();
@@ -32,7 +41,7 @@ function GuestAppContent() {
   const roomParam = searchParams.get("room");
   const tableParam = searchParams.get("table");
 
-  const { state, placeOrder, createServiceRequest } = useSaas();
+  const { state, hydrated, placeOrder, createServiceRequest } = useSaas();
 
   const tenant = useMemo(
     () => state.tenants.find((t) => t.slug === tenantSlug),
@@ -64,6 +73,10 @@ function GuestAppContent() {
 
   const [vegOnly, setVegOnly] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [roomFilter, setRoomFilter] = useState<
+    "all" | "available" | "occupied" | "cleaning"
+  >("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [guestNote, setGuestNote] = useState("");
   const [toastMsg, setToastMsg] = useState("");
@@ -113,17 +126,40 @@ function GuestAppContent() {
   }
 
   const categories = state.categories.filter((c) => c.tenant_id === tenant.id);
+  const categoryOptions = [
+    { id: "all", label: "All" },
+    ...categories.map((c) => ({ id: c.id, label: c.name })),
+  ];
+
+  const q = searchQuery.trim().toLowerCase();
   const menuItems = state.menuItems.filter((m) => {
     if (m.tenant_id !== tenant.id) return false;
     if (vegOnly && !m.is_veg) return false;
     if (selectedCategory !== "all" && m.category_id !== selectedCategory)
       return false;
+    if (
+      q &&
+      !m.name.toLowerCase().includes(q) &&
+      !m.description.toLowerCase().includes(q)
+    )
+      return false;
     return true;
   });
 
-  const rooms = state.rooms.filter((r) => r.tenant_id === tenant.id);
+  const allRooms = state.rooms.filter((r) => r.tenant_id === tenant.id);
+  const rooms = allRooms.filter((r) => {
+    if (roomFilter !== "all" && r.status !== roomFilter) return false;
+    if (
+      q &&
+      !r.room_number.toLowerCase().includes(q) &&
+      !r.room_type.toLowerCase().includes(q)
+    )
+      return false;
+    return true;
+  });
+
   const myRoom = roomParam
-    ? rooms.find((r) => r.room_number === roomParam)
+    ? allRooms.find((r) => r.room_number === roomParam)
     : undefined;
 
   const cartEntries = Object.entries(cart)
@@ -270,31 +306,40 @@ function GuestAppContent() {
             className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full opacity-25 blur-2xl"
             style={{ backgroundColor: tenant.accent_color }}
           />
-          <div className="relative flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
+          <div className="relative flex items-start justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
               <div
-                className="flex h-12 w-12 items-center justify-center rounded-2xl text-base font-extrabold text-slate-950 shadow-lg"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-extrabold text-slate-950 shadow-lg"
                 style={{ backgroundColor: tenant.accent_color }}
               >
                 {tenant.name.slice(0, 2).toUpperCase()}
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-[11px] font-medium text-white/80 uppercase tracking-wider">
+                  <span className="text-[10px] font-medium text-white/80 uppercase tracking-wider truncate">
                     {tenant.business_type === "both"
-                      ? "Hotel & Dining Concierge"
+                      ? "Hotel & Dining"
                       : tenant.business_type === "restaurant"
-                      ? "Digital QR Dining"
-                      : "Smart Room Concierge"}
+                      ? "QR Dining"
+                      : "Room Concierge"}
                   </span>
                 </div>
-                <h1 className="text-lg font-extrabold tracking-tight leading-snug">
+                <h1 className="text-base font-extrabold tracking-tight truncate">
                   {tenant.name}
                 </h1>
               </div>
             </div>
-            <PwaInstallButton className="border-white/25 bg-white/10 text-white hover:bg-white/20 text-xs h-8" />
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <ExpandableSearch
+                dark
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder="Search menu, room..."
+              />
+              <PwaInstallButton className="border-white/25 bg-white/10 text-white hover:bg-white/20 text-xs h-8" />
+            </div>
           </div>
 
           <div className="relative mt-4 flex items-center justify-between rounded-xl bg-white/10 backdrop-blur-md px-3.5 py-2.5 border border-white/15">
@@ -311,145 +356,144 @@ function GuestAppContent() {
           </div>
         </header>
 
-        {toastMsg && (
-          <div className="mx-4 mt-3 flex items-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-md">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            {toastMsg}
-          </div>
-        )}
+        <AnimatePresence>
+          {toastMsg && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="mx-4 mt-3 flex items-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-md"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {toastMsg}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <main className="p-4 space-y-4 flex-1">
           {/* TAB 1: DIGITAL MENU */}
           {activeTab === "menu" && tenant.enable_restaurant && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  <Button
-                    size="sm"
-                    variant={selectedCategory === "all" ? "default" : "outline"}
-                    onClick={() => setSelectedCategory("all")}
-                    className="h-8 text-xs rounded-full"
-                  >
-                    All
-                  </Button>
-                  {categories.map((cat) => (
-                    <Button
-                      key={cat.id}
-                      size="sm"
-                      variant={
-                        selectedCategory === cat.id ? "default" : "outline"
-                      }
-                      onClick={() => setSelectedCategory(cat.id)}
-                      className="h-8 text-xs whitespace-nowrap rounded-full"
-                    >
-                      {cat.name}
-                    </Button>
-                  ))}
-                </div>
-                <Button
-                  size="sm"
-                  variant={vegOnly ? "default" : "outline"}
-                  onClick={() => setVegOnly((v) => !v)}
-                  className={`h-8 text-xs shrink-0 rounded-full ${
-                    vegOnly ? "bg-emerald-600 hover:bg-emerald-700" : ""
-                  }`}
-                >
-                  ● Veg
-                </Button>
+                <GlidingTabs
+                  options={categoryOptions}
+                  value={selectedCategory}
+                  onChange={setSelectedCategory}
+                  layoutGroupId="guest-menu-cats"
+                />
+                <SquashToggle
+                  checked={vegOnly}
+                  onChange={setVegOnly}
+                  label="Veg"
+                />
               </div>
 
-              <div className="space-y-3">
-                {menuItems.map((item) => {
-                  const qty = cart[item.id] || 0;
-                  return (
-                    <Card
-                      key={item.id}
-                      className="overflow-hidden border-slate-200/80 shadow-sm hover:shadow-md transition"
-                    >
-                      <div className="flex gap-3 p-3">
-                        <img
-                          src={item.image_url}
-                          alt={item.name}
-                          className="h-24 w-24 rounded-xl object-cover shrink-0 bg-slate-100"
-                        />
-                        <div className="flex-1 min-w-0 flex flex-col justify-between">
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className={`inline-block h-2.5 w-2.5 rounded-sm border ${
-                                  item.is_veg
-                                    ? "border-emerald-600 bg-emerald-600"
-                                    : "border-red-600 bg-red-600"
-                                }`}
-                              />
-                              <h3 className="text-sm font-bold truncate">
-                                {item.name}
-                              </h3>
-                            </div>
-                            <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">
-                              {item.description}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center justify-between pt-2">
-                            <span className="text-sm font-extrabold text-slate-900">
-                              {formatINR(item.price)}
-                            </span>
-                            {!item.is_available ? (
-                              <Badge variant="destructive">Out of Stock</Badge>
-                            ) : qty === 0 ? (
-                              <Button
-                                size="sm"
-                                onClick={() =>
-                                  setCart((c) => ({ ...c, [item.id]: 1 }))
-                                }
-                                className="h-8 px-4 text-xs rounded-full font-semibold"
-                                style={{
-                                  backgroundColor: tenant.primary_color,
-                                }}
-                              >
-                                + Add
-                              </Button>
-                            ) : (
-                              <div className="flex items-center gap-2">
-                                <Button
-                                  size="icon"
-                                  variant="outline"
-                                  className="h-7 w-7 rounded-full"
-                                  onClick={() =>
-                                    setCart((c) => ({
-                                      ...c,
-                                      [item.id]: Math.max(0, qty - 1),
-                                    }))
-                                  }
-                                >
-                                  <Minus className="h-3 w-3" />
-                                </Button>
-                                <span className="text-xs font-bold w-4 text-center">
-                                  {qty}
-                                </span>
-                                <Button
-                                  size="icon"
-                                  variant="outline"
-                                  className="h-7 w-7 rounded-full"
-                                  onClick={() =>
-                                    setCart((c) => ({
-                                      ...c,
-                                      [item.id]: qty + 1,
-                                    }))
-                                  }
-                                >
-                                  <Plus className="h-3 w-3" />
-                                </Button>
+              {!hydrated ? (
+                <div className="space-y-3">
+                  <MenuCardSkeleton />
+                  <MenuCardSkeleton />
+                  <MenuCardSkeleton />
+                </div>
+              ) : (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="space-y-3"
+                >
+                  {menuItems.map((item) => {
+                    const qty = cart[item.id] || 0;
+                    return (
+                      <Card
+                        key={item.id}
+                        className="overflow-hidden border-slate-200/80 shadow-sm hover:shadow-md transition"
+                      >
+                        <div className="flex gap-3 p-3">
+                          <SkeletonImage
+                            src={item.image_url}
+                            alt={item.name}
+                            className="h-24 w-24 rounded-xl"
+                          />
+                          <div className="flex-1 min-w-0 flex flex-col justify-between">
+                            <div>
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`inline-block h-2.5 w-2.5 rounded-sm border ${
+                                    item.is_veg
+                                      ? "border-emerald-600 bg-emerald-600"
+                                      : "border-red-600 bg-red-600"
+                                  }`}
+                                />
+                                <h3 className="text-sm font-bold truncate">
+                                  {item.name}
+                                </h3>
                               </div>
-                            )}
+                              <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">
+                                {item.description}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center justify-between pt-2">
+                              <span className="text-sm font-extrabold text-slate-900">
+                                {formatINR(item.price)}
+                              </span>
+                              {!item.is_available ? (
+                                <Badge variant="destructive">
+                                  Out of Stock
+                                </Badge>
+                              ) : qty === 0 ? (
+                                <Button
+                                  size="sm"
+                                  onClick={() =>
+                                    setCart((c) => ({ ...c, [item.id]: 1 }))
+                                  }
+                                  className="h-8 px-4 text-xs rounded-full font-semibold"
+                                  style={{
+                                    backgroundColor: tenant.primary_color,
+                                  }}
+                                >
+                                  + Add
+                                </Button>
+                              ) : (
+                                <div className="flex items-center gap-2">
+                                  <Button
+                                    size="icon"
+                                    variant="outline"
+                                    className="h-7 w-7 rounded-full"
+                                    onClick={() =>
+                                      setCart((c) => ({
+                                        ...c,
+                                        [item.id]: Math.max(0, qty - 1),
+                                      }))
+                                    }
+                                  >
+                                    <Minus className="h-3 w-3" />
+                                  </Button>
+                                  <span className="text-xs font-bold w-4 text-center">
+                                    {qty}
+                                  </span>
+                                  <Button
+                                    size="icon"
+                                    variant="outline"
+                                    className="h-7 w-7 rounded-full"
+                                    onClick={() =>
+                                      setCart((c) => ({
+                                        ...c,
+                                        [item.id]: qty + 1,
+                                      }))
+                                    }
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </Card>
-                  );
-                })}
-              </div>
+                      </Card>
+                    );
+                  })}
+                </motion.div>
+              )}
 
               {cartEntries.length > 0 && (
                 <Card className="border-slate-900 bg-slate-950 text-white p-4 space-y-3 shadow-xl">
@@ -468,13 +512,13 @@ function GuestAppContent() {
                     onChange={(e) => setGuestNote(e.target.value)}
                     className="bg-slate-900 border-slate-700 text-white placeholder:text-slate-400 text-xs"
                   />
-                  <Button
-                    onClick={handlePlaceOrder}
-                    className="w-full font-bold text-slate-950 rounded-xl h-11"
+                  <ProgressActionButton
+                    onAction={handlePlaceOrder}
+                    idleLabel={`Place Order • ${formatINR(cartTotal)}`}
+                    doneLabel="Order Placed!"
+                    className="w-full text-slate-950 h-11"
                     style={{ backgroundColor: tenant.accent_color }}
-                  >
-                    Place Order Now • {formatINR(cartTotal)}
-                  </Button>
+                  />
                 </Card>
               )}
             </div>
@@ -540,8 +584,21 @@ function GuestAppContent() {
                 </CardContent>
               </Card>
 
-              <div className="space-y-2">
-                <h2 className="text-sm font-bold">Live Room Availability</h2>
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold">Live Rooms</h2>
+                  <GlidingTabs
+                    options={[
+                      { id: "all", label: "All" },
+                      { id: "available", label: "Available" },
+                      { id: "occupied", label: "Occupied" },
+                      { id: "cleaning", label: "Cleaning" },
+                    ]}
+                    value={roomFilter}
+                    onChange={setRoomFilter}
+                    layoutGroupId="guest-room-filter"
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   {rooms.map((room) => (
                     <Card key={room.id} className="p-3 space-y-1.5">
@@ -588,15 +645,16 @@ function GuestAppContent() {
               </CardHeader>
               <CardContent className="grid grid-cols-2 gap-2.5">
                 {quickActions.map((action) => (
-                  <Button
+                  <ProgressActionButton
                     key={action}
-                    variant="outline"
-                    className="h-14 justify-start text-xs font-semibold rounded-xl hover:border-amber-400 hover:bg-amber-50/50"
-                    onClick={() => handleQuickCall(action)}
-                  >
-                    <BellRing className="h-4 w-4 text-amber-500 shrink-0" />
-                    {action}
-                  </Button>
+                    onAction={() => handleQuickCall(action)}
+                    idleLabel={action}
+                    doneLabel="Requested!"
+                    icon={
+                      <BellRing className="h-4 w-4 text-amber-500 shrink-0" />
+                    }
+                    className="h-14 justify-start border border-slate-200 bg-white text-slate-900 hover:border-amber-400 hover:bg-amber-50/50"
+                  />
                 ))}
               </CardContent>
             </Card>
@@ -677,7 +735,7 @@ function GuestAppContent() {
           )}
         </main>
 
-        {/* STICKY PWA BOTTOM NAVIGATION BAR */}
+        {/* STICKY PWA BOTTOM NAVIGATION BAR WITH GLIDING INDICATOR */}
         <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 border-t border-slate-200 bg-white/95 backdrop-blur-lg px-2 py-2 flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
           {navTabs.map((tab) => {
             const Icon = tab.icon;
@@ -686,16 +744,29 @@ function GuestAppContent() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
-                  isActive ? "text-slate-950" : "text-slate-400 hover:text-slate-700"
+                className={`relative flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                  isActive
+                    ? "text-slate-950"
+                    : "text-slate-400 hover:text-slate-700"
                 }`}
               >
-                <div
-                  className={`flex h-7 w-11 items-center justify-center rounded-full transition ${
-                    isActive ? "bg-slate-900 text-white" : ""
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
+                <div className="relative flex h-7 w-11 items-center justify-center rounded-full">
+                  {isActive && (
+                    <motion.span
+                      layoutId="guest-bottom-nav"
+                      transition={{
+                        type: "spring",
+                        stiffness: 420,
+                        damping: 30,
+                      }}
+                      className="absolute inset-0 rounded-full bg-slate-900"
+                    />
+                  )}
+                  <Icon
+                    className={`relative z-10 h-4 w-4 ${
+                      isActive ? "text-white" : ""
+                    }`}
+                  />
                 </div>
                 <span>{tab.label}</span>
               </button>
