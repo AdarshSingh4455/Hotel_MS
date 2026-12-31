@@ -7,6 +7,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { MotionConfig } from "framer-motion";
 import type {
   BusinessType,
   DiningTable,
@@ -721,27 +722,29 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <SaasContext.Provider
-      value={{
-        state,
-        hydrated,
-        createTenant,
-        updateTenant,
-        placeOrder,
-        createServiceRequest,
-        updateOrderStatus,
-        markBillPaid,
-        updateServiceRequestStatus,
-        updateRoom,
-        addRoom,
-        addTable,
-        toggleMenuItemAvailability,
-        addMenuItem,
-        resetDemoData,
-      }}
-    >
-      {children}
-    </SaasContext.Provider>
+    <MotionConfig reducedMotion="user">
+      <SaasContext.Provider
+        value={{
+          state,
+          hydrated,
+          createTenant,
+          updateTenant,
+          placeOrder,
+          createServiceRequest,
+          updateOrderStatus,
+          markBillPaid,
+          updateServiceRequestStatus,
+          updateRoom,
+          addRoom,
+          addTable,
+          toggleMenuItemAvailability,
+          addMenuItem,
+          resetDemoData,
+        }}
+      >
+        {children}
+      </SaasContext.Provider>
+    </MotionConfig>
   );
 }
 
