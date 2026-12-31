@@ -14,7 +14,6 @@ import {
   Minus,
   Plus,
   Receipt,
-  ShoppingBag,
   Sparkles,
   UtensilsCrossed,
   Wifi,
@@ -35,6 +34,23 @@ import {
   SquashToggle,
 } from "@/components/ui/micro-interactions";
 
+function FssaiIcon({ isVeg }: { isVeg: boolean }) {
+  return (
+    <span
+      title={isVeg ? "Vegetarian" : "Non-Vegetarian"}
+      className={`inline-flex h-4 w-4 items-center justify-center rounded-[3px] border-[1.5px] shrink-0 ${
+        isVeg ? "border-emerald-600" : "border-red-600"
+      }`}
+    >
+      <span
+        className={`h-2 w-2 rounded-full ${
+          isVeg ? "bg-emerald-600" : "bg-red-600"
+        }`}
+      />
+    </span>
+  );
+}
+
 function GuestAppContent() {
   const searchParams = useSearchParams();
   const tenantSlug = searchParams.get("tenant") || "royal-inn";
@@ -53,7 +69,7 @@ function GuestAppContent() {
     ? `Room ${roomParam}`
     : tableParam
     ? `Table ${tableParam}`
-    : "Walk-in Guest";
+    : "Walk-in";
 
   const defaultTab = tenant?.enable_restaurant ? "menu" : "rooms";
   const [activeTab, setActiveTab] = useState<
@@ -95,7 +111,7 @@ function GuestAppContent() {
 
   if (!tenant) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
+      <div className="min-h-screen flex items-center justify-center p-6 bg-[#F8F7F4]">
         <Card className="max-w-sm w-full text-center p-6">
           <CardTitle className="mb-2">Property Not Found</CardTitle>
           <p className="text-sm text-slate-500">
@@ -170,10 +186,14 @@ function GuestAppContent() {
     }))
     .filter((x) => Boolean(x.item));
 
-  const cartTotal = cartEntries.reduce(
+  const cartItemCount = cartEntries.reduce((s, x) => s + x.qty, 0);
+  const cartSubtotal = cartEntries.reduce(
     (sum, { item, qty }) => sum + item.price * qty,
     0
   );
+  const cartTotalWithGst = tenant.gst_enabled
+    ? Math.round(cartSubtotal * (1 + tenant.gst_percentage / 100))
+    : cartSubtotal;
 
   const unpaidOrders = state.orders.filter(
     (o) =>
@@ -293,39 +313,24 @@ function GuestAppContent() {
   ].filter((t) => t.show);
 
   return (
-    <div className="min-h-screen bg-slate-100 flex justify-center">
-      <div className="w-full max-w-lg min-h-screen bg-slate-50 pb-24 shadow-2xl flex flex-col">
-        {/* GUEST PWA PROPERTY HERO */}
-        <header
-          className="relative overflow-hidden px-4 pt-5 pb-6 text-white shadow-lg"
-          style={{
-            background: `linear-gradient(135deg, ${tenant.primary_color} 0%, #020617 100%)`,
-          }}
-        >
-          <div
-            className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full opacity-25 blur-2xl"
-            style={{ backgroundColor: tenant.accent_color }}
-          />
-          <div className="relative flex items-start justify-between gap-2">
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-extrabold text-slate-950 shadow-lg"
-                style={{ backgroundColor: tenant.accent_color }}
-              >
+    <div className="min-h-screen bg-[#EFECE6] flex justify-center">
+      <div className="w-full max-w-lg min-h-screen bg-[#F8F7F4] pb-36 shadow-2xl flex flex-col">
+        {/* SLIM HOSPITALITY HEADER */}
+        <header className="bg-[#F8F7F4] px-4 pt-3.5 pb-2.5 border-b border-slate-200/70">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-amber-700 text-sm font-extrabold text-white shadow-sm">
                 {tenant.name.slice(0, 2).toUpperCase()}
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-[10px] font-medium text-white/80 uppercase tracking-wider truncate">
-                    {tenant.business_type === "both"
-                      ? "Hotel & Dining"
-                      : tenant.business_type === "restaurant"
-                      ? "QR Dining"
-                      : "Room Concierge"}
-                  </span>
-                </div>
-                <h1 className="text-base font-extrabold tracking-tight truncate">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700 truncate">
+                  {tenant.business_type === "both"
+                    ? "Hotel & Dining"
+                    : tenant.business_type === "restaurant"
+                    ? "QR Dining"
+                    : "Room Concierge"}
+                </p>
+                <h1 className="text-sm font-extrabold text-slate-900 tracking-tight truncate">
                   {tenant.name}
                 </h1>
               </div>
@@ -333,28 +338,41 @@ function GuestAppContent() {
 
             <div className="flex items-center gap-1.5 shrink-0">
               <ExpandableSearch
-                dark
                 value={searchQuery}
                 onChange={setSearchQuery}
-                placeholder="Search menu, room..."
+                placeholder="Search..."
               />
-              <PwaInstallButton className="border-white/25 bg-white/10 text-white hover:bg-white/20 text-xs h-8" />
-            </div>
-          </div>
-
-          <div className="relative mt-4 flex items-center justify-between rounded-xl bg-white/10 backdrop-blur-md px-3.5 py-2.5 border border-white/15">
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <Sparkles
-                className="h-4 w-4"
-                style={{ color: tenant.accent_color }}
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {sourceLabel}
+              </span>
+              <PwaInstallButton
+                iconOnly
+                className="h-8 w-8 rounded-full border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
               />
-              <span>Checking in from: {sourceLabel}</span>
             </div>
-            <Badge className="bg-white text-slate-950 font-bold text-[11px]">
-              {formatINR(grandTotal)} Due
-            </Badge>
           </div>
         </header>
+
+        {/* STICKY CATEGORY & VEG FILTER BAR */}
+        {activeTab === "menu" && tenant.enable_restaurant && (
+          <div className="sticky top-0 z-20 bg-[#F8F7F4]/90 backdrop-blur-md px-4 py-2.5 border-b border-slate-200/60 flex items-center justify-between gap-2">
+            <GlidingTabs
+              options={categoryOptions}
+              value={selectedCategory}
+              onChange={setSelectedCategory}
+              layoutGroupId="guest-menu-cats"
+              className="bg-white/80 border border-slate-200/70"
+            />
+            <div className="rounded-full bg-white border border-slate-200/80 px-2.5 py-1 shadow-xs shrink-0">
+              <SquashToggle
+                checked={vegOnly}
+                onChange={setVegOnly}
+                label="Veg"
+              />
+            </div>
+          </div>
+        )}
 
         <AnimatePresence>
           {toastMsg && (
@@ -370,24 +388,10 @@ function GuestAppContent() {
           )}
         </AnimatePresence>
 
-        <main className="p-4 space-y-4 flex-1">
-          {/* TAB 1: DIGITAL MENU */}
+        <main className="p-4 space-y-3.5 flex-1">
+          {/* TAB 1: ELEVATED FOOD MENU */}
           {activeTab === "menu" && tenant.enable_restaurant && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <GlidingTabs
-                  options={categoryOptions}
-                  value={selectedCategory}
-                  onChange={setSelectedCategory}
-                  layoutGroupId="guest-menu-cats"
-                />
-                <SquashToggle
-                  checked={vegOnly}
-                  onChange={setVegOnly}
-                  label="Veg"
-                />
-              </div>
-
+            <div className="space-y-3.5">
               {!hydrated ? (
                 <div className="space-y-3">
                   <MenuCardSkeleton />
@@ -398,41 +402,41 @@ function GuestAppContent() {
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="space-y-3"
+                  className="space-y-3.5"
                 >
                   {menuItems.map((item) => {
                     const qty = cart[item.id] || 0;
                     return (
                       <Card
                         key={item.id}
-                        className="overflow-hidden border-slate-200/80 shadow-sm hover:shadow-md transition"
+                        className="overflow-hidden border-slate-200/60 bg-white rounded-2xl shadow-[0_2px_12px_rgba(15,23,42,0.05)] hover:shadow-[0_6px_20px_rgba(15,23,42,0.08)] transition-shadow"
                       >
-                        <div className="flex gap-3 p-3">
+                        <div className="flex gap-3.5 p-3.5">
                           <SkeletonImage
                             src={item.image_url}
                             alt={item.name}
-                            className="h-24 w-24 rounded-xl"
+                            className="h-24 w-24 sm:h-28 sm:w-28 rounded-xl aspect-square"
                           />
                           <div className="flex-1 min-w-0 flex flex-col justify-between">
                             <div>
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  className={`inline-block h-2.5 w-2.5 rounded-sm border ${
-                                    item.is_veg
-                                      ? "border-emerald-600 bg-emerald-600"
-                                      : "border-red-600 bg-red-600"
-                                  }`}
-                                />
-                                <h3 className="text-sm font-bold truncate">
-                                  {item.name}
-                                </h3>
+                              <div className="flex items-center gap-2">
+                                <FssaiIcon isVeg={item.is_veg} />
+                                {item.badge && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                    <Sparkles className="h-2.5 w-2.5 text-amber-600" />
+                                    {item.badge}
+                                  </span>
+                                )}
                               </div>
-                              <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">
+                              <h3 className="text-sm font-bold text-slate-900 truncate mt-1">
+                                {item.name}
+                              </h3>
+                              <p className="text-xs text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
                                 {item.description}
                               </p>
                             </div>
 
-                            <div className="flex items-center justify-between pt-2">
+                            <div className="flex items-center justify-between pt-2.5">
                               <span className="text-sm font-extrabold text-slate-900">
                                 {formatINR(item.price)}
                               </span>
@@ -441,50 +445,50 @@ function GuestAppContent() {
                                   Out of Stock
                                 </Badge>
                               ) : qty === 0 ? (
-                                <Button
-                                  size="sm"
+                                <motion.button
+                                  type="button"
+                                  whileTap={{ scale: 0.94 }}
                                   onClick={() =>
                                     setCart((c) => ({ ...c, [item.id]: 1 }))
                                   }
-                                  className="h-8 px-4 text-xs rounded-full font-semibold"
-                                  style={{
-                                    backgroundColor: tenant.primary_color,
-                                  }}
+                                  className="h-8 px-4 rounded-full bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition cursor-pointer"
                                 >
                                   + Add
-                                </Button>
+                                </motion.button>
                               ) : (
-                                <div className="flex items-center gap-2">
-                                  <Button
-                                    size="icon"
-                                    variant="outline"
-                                    className="h-7 w-7 rounded-full"
+                                <motion.div
+                                  initial={{ scale: 0.9, opacity: 0.8 }}
+                                  animate={{ scale: 1, opacity: 1 }}
+                                  className="inline-flex items-center gap-2.5 rounded-full bg-amber-600 px-2.5 h-8 text-white shadow-sm"
+                                >
+                                  <button
+                                    type="button"
                                     onClick={() =>
                                       setCart((c) => ({
                                         ...c,
                                         [item.id]: Math.max(0, qty - 1),
                                       }))
                                     }
+                                    className="p-0.5 hover:bg-amber-700 rounded-full cursor-pointer"
                                   >
-                                    <Minus className="h-3 w-3" />
-                                  </Button>
-                                  <span className="text-xs font-bold w-4 text-center">
+                                    <Minus className="h-3.5 w-3.5" />
+                                  </button>
+                                  <span className="text-xs font-bold min-w-3 text-center">
                                     {qty}
                                   </span>
-                                  <Button
-                                    size="icon"
-                                    variant="outline"
-                                    className="h-7 w-7 rounded-full"
+                                  <button
+                                    type="button"
                                     onClick={() =>
                                       setCart((c) => ({
                                         ...c,
                                         [item.id]: qty + 1,
                                       }))
                                     }
+                                    className="p-0.5 hover:bg-amber-700 rounded-full cursor-pointer"
                                   >
-                                    <Plus className="h-3 w-3" />
-                                  </Button>
-                                </div>
+                                    <Plus className="h-3.5 w-3.5" />
+                                  </button>
+                                </motion.div>
                               )}
                             </div>
                           </div>
@@ -494,33 +498,6 @@ function GuestAppContent() {
                   })}
                 </motion.div>
               )}
-
-              {cartEntries.length > 0 && (
-                <Card className="border-slate-900 bg-slate-950 text-white p-4 space-y-3 shadow-xl">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold flex items-center gap-2">
-                      <ShoppingBag className="h-4 w-4 text-amber-400" />
-                      {cartEntries.reduce((s, x) => s + x.qty, 0)} items in Cart
-                    </span>
-                    <span className="text-base font-extrabold">
-                      {formatINR(cartTotal)}
-                    </span>
-                  </div>
-                  <Input
-                    placeholder="Special cooking instructions (e.g. less spicy)"
-                    value={guestNote}
-                    onChange={(e) => setGuestNote(e.target.value)}
-                    className="bg-slate-900 border-slate-700 text-white placeholder:text-slate-400 text-xs"
-                  />
-                  <ProgressActionButton
-                    onAction={handlePlaceOrder}
-                    idleLabel={`Place Order • ${formatINR(cartTotal)}`}
-                    doneLabel="Order Placed!"
-                    className="w-full text-slate-950 h-11"
-                    style={{ backgroundColor: tenant.accent_color }}
-                  />
-                </Card>
-              )}
             </div>
           )}
 
@@ -528,11 +505,13 @@ function GuestAppContent() {
           {activeTab === "rooms" && tenant.enable_hotel && (
             <div className="space-y-4">
               {myRoom && (
-                <Card className="border-emerald-200 bg-gradient-to-br from-emerald-50 to-white">
+                <Card className="border-amber-200/80 bg-gradient-to-br from-amber-50/70 to-white rounded-2xl shadow-sm">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm flex items-center justify-between">
                       <span>Your Room: {myRoom.room_number}</span>
-                      <Badge className="capitalize">{myRoom.status}</Badge>
+                      <Badge className="capitalize bg-amber-600">
+                        {myRoom.status}
+                      </Badge>
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="text-xs text-slate-600 space-y-1">
@@ -541,7 +520,7 @@ function GuestAppContent() {
                       /night
                     </p>
                     {myRoom.expected_free_at && (
-                      <p className="flex items-center gap-1 font-semibold text-amber-700">
+                      <p className="flex items-center gap-1 font-semibold text-amber-800">
                         <Clock className="h-3.5 w-3.5" />
                         Expected Free In:{" "}
                         {formatCountdown(myRoom.expected_free_at)}
@@ -551,10 +530,10 @@ function GuestAppContent() {
                 </Card>
               )}
 
-              <Card>
+              <Card className="rounded-2xl border-slate-200/60 shadow-sm">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-sm flex items-center gap-2">
-                    <Wifi className="h-4 w-4 text-sky-600" /> Property
+                    <Wifi className="h-4 w-4 text-amber-600" /> Property
                     Facilities & Wi-Fi
                   </CardTitle>
                 </CardHeader>
@@ -597,11 +576,15 @@ function GuestAppContent() {
                     value={roomFilter}
                     onChange={setRoomFilter}
                     layoutGroupId="guest-room-filter"
+                    className="bg-white border border-slate-200/80"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   {rooms.map((room) => (
-                    <Card key={room.id} className="p-3 space-y-1.5">
+                    <Card
+                      key={room.id}
+                      className="p-3.5 space-y-1.5 rounded-2xl border-slate-200/60 shadow-sm"
+                    >
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-sm">
                           Room {room.room_number}
@@ -637,7 +620,7 @@ function GuestAppContent() {
 
           {/* TAB 3: QUICK SERVICE CALL */}
           {activeTab === "service" && (
-            <Card>
+            <Card className="rounded-2xl border-slate-200/60 shadow-sm">
               <CardHeader>
                 <CardTitle className="text-sm">
                   1-Click Request for {sourceLabel}
@@ -651,9 +634,9 @@ function GuestAppContent() {
                     idleLabel={action}
                     doneLabel="Requested!"
                     icon={
-                      <BellRing className="h-4 w-4 text-amber-500 shrink-0" />
+                      <BellRing className="h-4 w-4 text-amber-600 shrink-0" />
                     }
-                    className="h-14 justify-start border border-slate-200 bg-white text-slate-900 hover:border-amber-400 hover:bg-amber-50/50"
+                    className="h-14 justify-start border border-slate-200/80 bg-white text-slate-900 hover:border-amber-400 hover:bg-amber-50/50"
                   />
                 ))}
               </CardContent>
@@ -662,11 +645,11 @@ function GuestAppContent() {
 
           {/* TAB 4: UNIFIED BILL & UPI */}
           {activeTab === "bill" && (
-            <Card>
+            <Card className="rounded-2xl border-slate-200/60 shadow-sm">
               <CardHeader>
                 <CardTitle className="text-sm flex items-center justify-between">
                   <span>Unified Bill • {sourceLabel}</span>
-                  <span className="text-base font-extrabold">
+                  <span className="text-base font-extrabold text-amber-700">
                     {formatINR(grandTotal)}
                   </span>
                 </CardTitle>
@@ -711,7 +694,7 @@ function GuestAppContent() {
                 )}
 
                 {grandTotal > 0 && tenant.upi_id && (
-                  <div className="pt-2 flex flex-col items-center gap-3 rounded-2xl bg-slate-50 p-4 border border-slate-200">
+                  <div className="pt-2 flex flex-col items-center gap-3 rounded-2xl bg-[#F8F7F4] p-4 border border-slate-200">
                     <p className="font-bold text-slate-800">
                       Pay Directly via UPI ({tenant.upi_id})
                     </p>
@@ -735,8 +718,50 @@ function GuestAppContent() {
           )}
         </main>
 
-        {/* STICKY PWA BOTTOM NAVIGATION BAR WITH GLIDING INDICATOR */}
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 border-t border-slate-200 bg-white/95 backdrop-blur-lg px-2 py-2 flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
+        {/* FLOATING DARK CHECKOUT / CART BAR */}
+        <AnimatePresence>
+          {cartEntries.length > 0 && activeTab === "menu" && (
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 16 }}
+              className="fixed bottom-[76px] left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[484px] z-25 rounded-2xl bg-slate-900 text-white p-3 shadow-2xl space-y-2 border border-white/10"
+            >
+              <Input
+                placeholder="Add cooking note (e.g. less spicy)"
+                value={guestNote}
+                onChange={(e) => setGuestNote(e.target.value)}
+                className="h-8 bg-slate-800 border-slate-700 text-white placeholder:text-slate-400 text-xs rounded-lg"
+              />
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-600 text-xs font-extrabold text-white">
+                    {cartItemCount}
+                  </span>
+                  <div>
+                    <p className="text-xs font-bold">
+                      Place Order • {formatINR(cartTotalWithGst)}
+                    </p>
+                    <p className="text-[10px] text-slate-400">
+                      {tenant.gst_enabled
+                        ? `Incl. ${tenant.gst_percentage}% GST`
+                        : "Direct to Kitchen"}
+                    </p>
+                  </div>
+                </div>
+                <ProgressActionButton
+                  onAction={handlePlaceOrder}
+                  idleLabel="Place Order →"
+                  doneLabel="Sent!"
+                  className="bg-amber-500 text-slate-950 hover:bg-amber-400 h-9 px-4 rounded-xl"
+                />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* FROSTED BOTTOM PWA NAVIGATION BAR */}
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 border-t border-slate-200/70 bg-white/90 backdrop-blur-md px-2 py-2 flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
           {navTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -744,13 +769,13 @@ function GuestAppContent() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                className={`relative flex flex-col items-center gap-1 rounded-xl px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
                   isActive
                     ? "text-slate-950"
                     : "text-slate-400 hover:text-slate-700"
                 }`}
               >
-                <div className="relative flex h-7 w-11 items-center justify-center rounded-full">
+                <div className="relative flex h-8 w-12 items-center justify-center rounded-full">
                   {isActive && (
                     <motion.span
                       layoutId="guest-bottom-nav"
@@ -767,6 +792,9 @@ function GuestAppContent() {
                       isActive ? "text-white" : ""
                     }`}
                   />
+                  {tab.id === "bill" && grandTotal > 0 && (
+                    <span className="absolute top-0.5 right-1.5 z-20 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white" />
+                  )}
                 </div>
                 <span>{tab.label}</span>
               </button>
@@ -782,7 +810,7 @@ export default function GuestPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
+        <div className="min-h-screen flex items-center justify-center text-sm text-slate-500 bg-[#F8F7F4]">
           Loading Guest PWA...
         </div>
       }

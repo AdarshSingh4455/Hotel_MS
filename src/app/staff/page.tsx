@@ -3,23 +3,26 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { motion } from "framer-motion";
 import {
-  ArrowLeft,
   BedDouble,
   BellRing,
+  CheckCircle2,
   ChefHat,
-  Download,
   IndianRupee,
+  List,
   LogOut,
   Plus,
   Printer,
   QrCode,
+  Receipt,
+  TrendingUp,
   UtensilsCrossed,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { useSaas } from "@/lib/saas-store";
-import type { RoomStatus, StaffUser } from "@/types/saas";
+import type { OrderStatus, RoomStatus, StaffUser } from "@/types/saas";
 import { formatINR } from "@/lib/utils";
 import { playNotificationChime } from "@/lib/sound-alert";
 import { generateTenantQrPdf } from "@/lib/qr-pdf";
@@ -39,6 +42,16 @@ import {
   HoldToConfirmButton,
   SquashToggle,
 } from "@/components/ui/micro-interactions";
+
+function formatElapsed(iso: string): string {
+  const mins = Math.max(
+    1,
+    Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+  );
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  return `${hrs}h ago`;
+}
 
 function StaffDashboardContent() {
   const searchParams = useSearchParams();
@@ -67,7 +80,6 @@ function StaffDashboardContent() {
     [state.tenants, selectedSlug]
   );
 
-  // Real-time sound alert when new orders or service requests arrive
   const tenantOrders = useMemo(
     () => state.orders.filter((o) => o.tenant_id === tenant?.id),
     [state.orders, tenant?.id]
@@ -105,17 +117,15 @@ function StaffDashboardContent() {
   const [ownerTab, setOwnerTab] = useState<
     "orders" | "requests" | "rooms" | "menu" | "billing"
   >("orders");
+  const [kdsFilter, setKdsFilter] = useState<"all" | OrderStatus>("all");
 
-  // Billing & Thermal Print state
   const [billingSource, setBillingSource] = useState("Room 204");
   const [includeGst, setIncludeGst] = useState(true);
 
-  // Add Menu Item form
   const [newItemName, setNewItemName] = useState("");
   const [newItemPrice, setNewItemPrice] = useState("250");
   const [newItemVeg, setNewItemVeg] = useState(true);
 
-  // Add Room form
   const [newRoomNum, setNewRoomNum] = useState("");
   const [newRoomRate, setNewRoomRate] = useState("3000");
   const [staffSearch, setStaffSearch] = useState("");
@@ -246,6 +256,16 @@ function StaffDashboardContent() {
   const menuItems = state.menuItems.filter((m) => m.tenant_id === tenant.id);
   const categories = state.categories.filter((c) => c.tenant_id === tenant.id);
 
+  const openRequestsCount = tenantRequests.filter(
+    (r) => r.status !== "resolved"
+  ).length;
+  const activeOrdersCount = tenantOrders.filter(
+    (o) => o.status === "pending" || o.status === "preparing"
+  ).length;
+  const occupiedCount = rooms.filter((r) => r.status === "occupied").length;
+  const occupancyPct =
+    rooms.length > 0 ? Math.round((occupiedCount / rooms.length) * 100) : 0;
+
   const paidRevenue =
     tenantOrders
       .filter((o) => o.payment_status === "paid")
@@ -254,7 +274,6 @@ function StaffDashboardContent() {
       .filter((f) => f.tenant_id === tenant.id && f.payment_status === "paid")
       .reduce((s, f) => s + f.amount, 0);
 
-  // Billing calculation for selected source
   const sourceUnpaidOrders = tenantOrders.filter(
     (o) => o.source_label === billingSource && o.payment_status === "unpaid"
   );
@@ -290,287 +309,470 @@ function StaffDashboardContent() {
     await generateTenantQrPdf(tenant, rooms, tables, baseUrl);
   };
 
+  const guestPreviewHref = `/guest?tenant=${tenant.slug}&${
+    tenant.enable_hotel ? "room=101" : "table=T1"
+  }`;
+
+  const ownerNavItems = [
+    {
+      id: "orders" as const,
+      label: "Live Orders / KDS",
+      icon: ChefHat,
+      show: tenant.enable_restaurant,
+      badge: 0,
+    },
+    {
+      id: "requests" as const,
+      label: "Waiter & Service Calls",
+      icon: BellRing,
+      show: true,
+      badge: openRequestsCount,
+    },
+    {
+      id: "rooms" as const,
+      label: "Room Board",
+      icon: BedDouble,
+      show: tenant.enable_hotel,
+      badge: 0,
+    },
+    {
+      id: "menu" as const,
+      label: "Menu & Stock",
+      icon: List,
+      show: tenant.enable_restaurant,
+      badge: 0,
+    },
+    {
+      id: "billing" as const,
+      label: "Print Billing & GST",
+      icon: Receipt,
+      show: true,
+      badge: 0,
+    },
+  ].filter((t) => t.show);
+
+  // KDS priority sorting & filtering
+  const priorityWeight: Record<OrderStatus, number> = {
+    pending: 0,
+    preparing: 1,
+    ready: 2,
+    served: 3,
+    cancelled: 4,
+  };
+
+  const filteredSortedOrders = tenantOrders
+    .filter((o) => {
+      if (kdsFilter !== "all" && o.status !== kdsFilter) return false;
+      const q = staffSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        o.order_number.toLowerCase().includes(q) ||
+        o.source_label.toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => priorityWeight[a.status] - priorityWeight[b.status]);
+
+  const countByStatus = (st: OrderStatus) =>
+    tenantOrders.filter((o) => o.status === st).length;
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-[#F8F7F4]">
+      {/* UNIFIED DARK CHARCOAL HEADER */}
+      <header className="sticky top-0 z-20 bg-[#0F172A] text-white shadow-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
-            <Link href="/">
-              <Button variant="ghost" size="icon">
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-            </Link>
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-sm font-extrabold text-slate-950 shadow">
+              {tenant.name.slice(0, 2).toUpperCase()}
+            </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base font-bold">{tenant.name}</h1>
-                <Badge className="capitalize">{currentUser.role}</Badge>
+                <span className="rounded-full bg-white/10 border border-white/15 px-2.5 py-0.5 text-[11px] font-medium text-slate-200 capitalize">
+                  {currentUser.role} • Operations Console
+                </span>
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-400">
                 Logged in as {currentUser.name} ({currentUser.staff_code})
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ExpandableSearch
+              dark
               value={staffSearch}
               onChange={setStaffSearch}
               placeholder="Search orders, rooms..."
             />
-            <Button
-              size="sm"
-              variant="outline"
+
+            <button
+              type="button"
               onClick={() => {
                 setSoundEnabled((s) => !s);
                 if (!soundEnabled) playNotificationChime("order");
               }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 h-8 text-xs font-semibold text-white hover:bg-white/15 cursor-pointer"
             >
               {soundEnabled ? (
                 <>
-                  <Volume2 className="h-4 w-4 text-emerald-600" /> Alerts ON
+                  <Volume2 className="h-3.5 w-3.5 text-emerald-400" /> Alerts ON
                 </>
               ) : (
                 <>
-                  <VolumeX className="h-4 w-4 text-slate-400" /> Muted
+                  <VolumeX className="h-3.5 w-3.5 text-slate-400" /> Muted
                 </>
               )}
-            </Button>
+            </button>
 
             {isOwnerOrManager && (
-              <Button size="sm" variant="outline" onClick={handleDownloadQrPdf}>
-                <QrCode className="h-4 w-4" />
-                <Download className="h-3.5 w-3.5" /> QR PDF
-              </Button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleDownloadQrPdf}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 h-8 text-xs font-semibold text-white hover:bg-white/15 cursor-pointer"
+                >
+                  <QrCode className="h-3.5 w-3.5" /> Generate QR PDF
+                </button>
+                <Link href={guestPreviewHref}>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 h-8 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer"
+                  >
+                    Preview Guest QR
+                  </button>
+                </Link>
+              </>
             )}
 
-            <Button
-              size="sm"
-              variant="ghost"
+            <button
+              type="button"
               onClick={() => setCurrentUser(null)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 h-8 text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
             >
-              <LogOut className="h-4 w-4" /> Logout
-            </Button>
+              <LogOut className="h-3.5 w-3.5" /> Logout
+            </button>
           </div>
         </div>
 
-        {/* Owner Navigation Tabs (Gliding Pill) */}
+        {/* CLEAN LIGHT SUB-HEADER NAVIGATION BAR */}
         {isOwnerOrManager && (
-          <div className="mx-auto max-w-6xl px-4 pb-2.5 overflow-x-auto">
-            <GlidingTabs
-              layoutGroupId="staff-owner-tabs"
-              value={ownerTab}
-              onChange={(val) =>
-                setOwnerTab(
-                  val as "orders" | "requests" | "rooms" | "menu" | "billing"
-                )
-              }
-              options={[
-                {
-                  id: "orders",
-                  label: "Live Orders / KDS",
-                  show: tenant.enable_restaurant,
-                },
-                { id: "requests", label: "Waiter & Service Calls", show: true },
-                { id: "rooms", label: "Room Board", show: tenant.enable_hotel },
-                {
-                  id: "menu",
-                  label: "Menu & Stock",
-                  show: tenant.enable_restaurant,
-                },
-                { id: "billing", label: "Print Billing & GST", show: true },
-              ]
-                .filter((t) => t.show)
-                .map(({ id, label }) => ({ id, label }))}
-            />
+          <div className="bg-white border-b border-slate-200 text-slate-700">
+            <div className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-4">
+              {ownerNavItems.map((item) => {
+                const Icon = item.icon;
+                const active = ownerTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setOwnerTab(item.id)}
+                    className={`relative flex items-center gap-2 px-3.5 py-3 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      active
+                        ? "text-amber-700 bg-amber-50/60"
+                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{item.label}</span>
+                    {item.badge > 0 && (
+                      <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800">
+                        {item.badge}
+                      </span>
+                    )}
+                    {active && (
+                      <motion.span
+                        layoutId="staff-owner-tabs"
+                        transition={{
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 32,
+                        }}
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-amber-600"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </header>
 
       <main className="mx-auto max-w-6xl p-4 sm:p-6 space-y-6">
-        {/* Staff Workspace Hero Strip */}
-        <section
-          className="rounded-2xl p-5 text-white shadow-lg flex flex-wrap items-center justify-between gap-4"
-          style={{
-            background: `linear-gradient(135deg, ${tenant.primary_color} 0%, #0f172a 100%)`,
-          }}
-        >
+        {/* DARK WELCOME BANNER WITH WARM AMBER GLOW */}
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0F172A] via-slate-900 to-[#291E12] p-5 sm:p-6 text-white shadow-lg flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">
-              Operations Console • {tenant.business_type.toUpperCase()}
+            <p className="text-xs text-slate-300 font-medium">
+              Operations Console •{" "}
+              {tenant.business_type === "both"
+                ? "Both Modules Active"
+                : tenant.business_type}
             </p>
-            <h2 className="text-xl sm:text-2xl font-extrabold">
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">
               Welcome back, {currentUser.name}
             </h2>
-            <p className="text-xs text-white/80">
-              Live KDS, Service Alerts & Billing stay synced automatically across
-              all devices.
+            <p className="text-xs text-slate-300">
+              Live KDS, Service Alerts & Billing synced automatically across
+              devices
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Link
-              href={`/guest?tenant=${tenant.slug}&${
-                tenant.enable_hotel ? "room=101" : "table=T1"
-              }`}
+          <Link href={guestPreviewHref}>
+            <Button
+              size="sm"
+              className="bg-amber-500 text-slate-950 hover:bg-amber-400 font-bold shadow-md"
             >
-              <Button
-                size="sm"
-                className="bg-white text-slate-950 hover:bg-slate-100 font-semibold"
-              >
-                Preview Guest QR
-              </Button>
-            </Link>
-          </div>
+              Preview Guest QR
+            </Button>
+          </Link>
         </section>
 
-        {/* Owner Revenue Summary Strip */}
+        {/* 4 KPI CARDS */}
         {isOwnerOrManager && (
-          <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
-            <Card className="p-4">
-              <p className="text-xs text-slate-500">Collected Revenue</p>
-              <p className="text-xl font-bold text-emerald-700 mt-1">
-                {formatINR(paidRevenue)}
+          <div className="grid gap-3.5 grid-cols-2 lg:grid-cols-4">
+            <Card className="p-4 border-slate-200/70 shadow-xs">
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Collected Revenue
+                  </p>
+                  <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+                    {formatINR(paidRevenue)}
+                  </p>
+                </div>
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                  <TrendingUp className="h-4 w-4" />
+                </span>
+              </div>
+              <p className="text-[11px] text-emerald-600 font-medium mt-2 flex items-center gap-1">
+                <TrendingUp className="h-3 w-3" /> Today
               </p>
             </Card>
-            <Card className="p-4">
-              <p className="text-xs text-slate-500">Active Kitchen Orders</p>
-              <p className="text-xl font-bold mt-1">
-                {
-                  tenantOrders.filter(
-                    (o) => o.status === "pending" || o.status === "preparing"
-                  ).length
-                }
-              </p>
+
+            <Card className="p-4 border-slate-200/70 shadow-xs">
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Active Kitchen Orders
+                  </p>
+                  <p className="text-2xl font-extrabold text-slate-900 mt-1">
+                    {activeOrdersCount}
+                  </p>
+                </div>
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                  <ChefHat className="h-4 w-4" />
+                </span>
+              </div>
             </Card>
-            <Card className="p-4">
-              <p className="text-xs text-slate-500">Open Service Calls</p>
-              <p className="text-xl font-bold text-amber-600 mt-1">
-                {tenantRequests.filter((r) => r.status !== "resolved").length}
-              </p>
+
+            <Card className="p-4 border-slate-200/70 shadow-xs">
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Open Service Calls
+                  </p>
+                  <p className="text-2xl font-extrabold text-amber-600 mt-1">
+                    {openRequestsCount}
+                  </p>
+                </div>
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                  <BellRing className="h-4 w-4" />
+                </span>
+              </div>
             </Card>
-            <Card className="p-4">
-              <p className="text-xs text-slate-500">Occupied Rooms</p>
-              <p className="text-xl font-bold mt-1">
-                {rooms.filter((r) => r.status === "occupied").length} /{" "}
-                {rooms.length}
-              </p>
+
+            <Card className="p-4 border-slate-200/70 shadow-xs">
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Occupied Rooms
+                  </p>
+                  <p className="text-2xl font-extrabold text-slate-900 mt-1">
+                    {occupiedCount} / {rooms.length}
+                  </p>
+                </div>
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                  <BedDouble className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="mt-2.5 flex items-center gap-2">
+                <div className="h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-amber-500 transition-all"
+                    style={{ width: `${occupancyPct}%` }}
+                  />
+                </div>
+                <span className="text-[11px] font-semibold text-slate-600">
+                  {occupancyPct}%
+                </span>
+              </div>
             </Card>
           </div>
         )}
 
         {/* KITCHEN DISPLAY SYSTEM (KDS) */}
         {(isKitchen || (isOwnerOrManager && ownerTab === "orders")) && (
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold flex items-center gap-2">
-                <ChefHat className="h-5 w-5 text-amber-600" /> Kitchen Display
-                System (Live)
-              </h2>
-              <span className="text-xs text-slate-500">
-                Real-time sound alerts active
-              </span>
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold flex items-center gap-2 text-slate-900">
+                  Kitchen Display System (KDS)
+                  <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600 border border-red-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />
+                    LIVE
+                  </span>
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Real-time sound alerts active
+                </p>
+              </div>
+
+              <GlidingTabs
+                layoutGroupId="kds-status-filter"
+                value={kdsFilter}
+                onChange={setKdsFilter}
+                className="bg-white border border-slate-200/80"
+                options={[
+                  { id: "all", label: `All Orders (${tenantOrders.length})` },
+                  {
+                    id: "pending",
+                    label: `Pending (${countByStatus("pending")})`,
+                  },
+                  { id: "ready", label: `Ready (${countByStatus("ready")})` },
+                  {
+                    id: "served",
+                    label: `Served (${countByStatus("served")})`,
+                  },
+                  {
+                    id: "cancelled",
+                    label: `Cancelled (${countByStatus("cancelled")})`,
+                  },
+                ]}
+              />
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {tenantOrders
-                .filter((o) => {
-                  const q = staffSearch.trim().toLowerCase();
-                  if (!q) return true;
-                  return (
-                    o.order_number.toLowerCase().includes(q) ||
-                    o.source_label.toLowerCase().includes(q)
-                  );
-                })
-                .map((order) => (
-                <Card
-                  key={order.id}
-                  className={
-                    order.status === "pending"
-                      ? "border-amber-400 bg-amber-50/40"
-                      : ""
-                  }
-                >
-                  <CardHeader className="pb-2">
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-sm">
-                        {order.order_number} • {order.source_label}
-                      </CardTitle>
-                      <Badge
-                        variant={
-                          order.status === "pending"
-                            ? "warning"
-                            : order.status === "ready"
-                            ? "success"
-                            : "secondary"
-                        }
-                        className="capitalize"
-                      >
-                        {order.status}
-                      </Badge>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-3 text-xs">
-                    <ul className="space-y-1">
-                      {order.items.map((item) => (
-                        <li key={item.id} className="flex justify-between">
-                          <span>
-                            <strong>{item.quantity}x</strong> {item.item_name}
-                          </span>
-                          <span>
-                            {formatINR(item.unit_price * item.quantity)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    {order.guest_note && (
-                      <p className="rounded bg-amber-100 px-2 py-1 text-amber-900">
-                        Note: {order.guest_note}
-                      </p>
-                    )}
-                    <div className="flex gap-2 pt-1">
-                      {order.status === "pending" && (
-                        <Button
-                          size="sm"
-                          className="flex-1 bg-amber-500 text-slate-950 hover:bg-amber-400"
-                          onClick={() =>
-                            updateOrderStatus(order.id, "preparing")
+              {filteredSortedOrders.map((order) => {
+                const isPending = order.status === "pending";
+                const isPreparing = order.status === "preparing";
+                const isReady = order.status === "ready";
+                const isServed = order.status === "served";
+                const isCancelled = order.status === "cancelled";
+
+                const cardStyle = isPending
+                  ? "border-amber-300 bg-amber-50/60"
+                  : isPreparing
+                  ? "border-sky-300 bg-sky-50/40"
+                  : isReady
+                  ? "border-emerald-200 bg-emerald-50/60"
+                  : "border-slate-200 bg-white/80 opacity-85";
+
+                return (
+                  <Card key={order.id} className={`rounded-2xl ${cardStyle}`}>
+                    <CardHeader className="pb-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <CardTitle className="text-sm font-bold text-slate-900">
+                            {order.order_number} • {order.source_label}
+                          </CardTitle>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {formatElapsed(order.created_at)}
+                          </p>
+                        </div>
+                        <Badge
+                          variant={
+                            isPending
+                              ? "warning"
+                              : isReady
+                              ? "success"
+                              : isCancelled
+                              ? "destructive"
+                              : "secondary"
                           }
+                          className="capitalize"
                         >
-                          Start Preparing
-                        </Button>
+                          {order.status}
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-3 text-xs">
+                      <ul className="space-y-1.5">
+                        {order.items.map((item) => (
+                          <li
+                            key={item.id}
+                            className={`flex justify-between ${
+                              isCancelled
+                                ? "line-through text-slate-400"
+                                : "text-slate-700"
+                            }`}
+                          >
+                            <span>
+                              <strong>{item.quantity}x</strong> {item.item_name}
+                            </span>
+                            <span className="font-semibold">
+                              {formatINR(item.unit_price * item.quantity)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      {order.guest_note && (
+                        <p className="rounded-lg bg-amber-100/90 border border-amber-200 px-2.5 py-1.5 text-amber-900 font-medium">
+                          Note: {order.guest_note}
+                        </p>
                       )}
-                      {order.status === "preparing" && (
-                        <Button
-                          size="sm"
-                          className="flex-1 bg-emerald-600 hover:bg-emerald-700"
-                          onClick={() => updateOrderStatus(order.id, "ready")}
-                        >
-                          Mark Ready
-                        </Button>
+
+                      {isServed && (
+                        <p className="flex items-center gap-1.5 text-emerald-700 font-semibold pt-1">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Delivered
+                        </p>
                       )}
-                      {order.status === "ready" && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="flex-1"
-                          onClick={() => updateOrderStatus(order.id, "served")}
-                        >
-                          Mark Served
-                        </Button>
-                      )}
-                      {(order.status === "pending" ||
-                        order.status === "preparing") && (
-                        <HoldToConfirmButton
-                          label="Cancel Order"
-                          holdingLabel="Hold to Cancel..."
-                          onConfirm={() =>
-                            updateOrderStatus(order.id, "cancelled")
-                          }
-                        />
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+
+                      <div className="flex gap-2 pt-1">
+                        {isPending && (
+                          <Button
+                            size="sm"
+                            className="flex-1 bg-gradient-to-r from-amber-500 to-amber-600 text-white hover:from-amber-600 hover:to-amber-700 font-semibold"
+                            onClick={() =>
+                              updateOrderStatus(order.id, "preparing")
+                            }
+                          >
+                            Start Preparing
+                          </Button>
+                        )}
+                        {isPreparing && (
+                          <Button
+                            size="sm"
+                            className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                            onClick={() => updateOrderStatus(order.id, "ready")}
+                          >
+                            Mark Ready
+                          </Button>
+                        )}
+                        {isReady && (
+                          <Button
+                            size="sm"
+                            className="flex-1 bg-emerald-950 hover:bg-emerald-900 text-white font-semibold"
+                            onClick={() =>
+                              updateOrderStatus(order.id, "served")
+                            }
+                          >
+                            Mark Served
+                          </Button>
+                        )}
+                        {(isPending || isPreparing) && (
+                          <HoldToConfirmButton
+                            label="Cancel Order"
+                            holdingLabel="Hold to Cancel..."
+                            onConfirm={() =>
+                              updateOrderStatus(order.id, "cancelled")
+                            }
+                          />
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           </section>
         )}
@@ -579,16 +781,18 @@ function StaffDashboardContent() {
         {(isWaiterOrHsk || (isOwnerOrManager && ownerTab === "requests")) && (
           <section className="space-y-3">
             <h2 className="text-base font-bold flex items-center gap-2">
-              <BellRing className="h-5 w-5 text-sky-600" /> Waiter &
+              <BellRing className="h-5 w-5 text-amber-600" /> Waiter &
               Housekeeping Requests
             </h2>
             <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
               {tenantRequests.map((req) => (
                 <Card
                   key={req.id}
-                  className={
-                    req.status === "open" ? "border-sky-300 bg-sky-50/40" : ""
-                  }
+                  className={`rounded-2xl ${
+                    req.status === "open"
+                      ? "border-amber-300 bg-amber-50/40"
+                      : ""
+                  }`}
                 >
                   <CardContent className="p-4 space-y-3">
                     <div className="flex items-center justify-between">
@@ -659,14 +863,14 @@ function StaffDashboardContent() {
                   placeholder="Room # (e.g. 206)"
                   value={newRoomNum}
                   onChange={(e) => setNewRoomNum(e.target.value)}
-                  className="w-36 h-9"
+                  className="w-36 h-9 bg-white"
                 />
                 <Input
                   type="number"
                   placeholder="Rate ₹"
                   value={newRoomRate}
                   onChange={(e) => setNewRoomRate(e.target.value)}
-                  className="w-28 h-9"
+                  className="w-28 h-9 bg-white"
                 />
                 <Button
                   size="sm"
@@ -686,20 +890,19 @@ function StaffDashboardContent() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <GlidingTabs
-                layoutGroupId="staff-room-filter"
-                value={roomStatusFilter}
-                onChange={setRoomStatusFilter}
-                options={[
-                  { id: "all", label: "All Rooms" },
-                  { id: "available", label: "Available" },
-                  { id: "occupied", label: "Occupied" },
-                  { id: "cleaning", label: "Cleaning" },
-                  { id: "maintenance", label: "Maintenance" },
-                ]}
-              />
-            </div>
+            <GlidingTabs
+              layoutGroupId="staff-room-filter"
+              value={roomStatusFilter}
+              onChange={setRoomStatusFilter}
+              className="bg-white border border-slate-200/80"
+              options={[
+                { id: "all", label: "All Rooms" },
+                { id: "available", label: "Available" },
+                { id: "occupied", label: "Occupied" },
+                { id: "cleaning", label: "Cleaning" },
+                { id: "maintenance", label: "Maintenance" },
+              ]}
+            />
 
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {rooms
@@ -711,79 +914,80 @@ function StaffDashboardContent() {
                   return true;
                 })
                 .map((room) => (
-                <Card key={room.id} className="p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="font-bold">Room {room.room_number}</h3>
-                      <p className="text-xs text-slate-500">
-                        {room.room_type} • {formatINR(room.rate_per_night)}/night
-                      </p>
-                    </div>
-                    <Badge
-                      variant={
-                        room.status === "available"
-                          ? "success"
-                          : room.status === "occupied"
-                          ? "warning"
-                          : "secondary"
-                      }
-                      className="capitalize"
-                    >
-                      {room.status}
-                    </Badge>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {(
-                      [
-                        "available",
-                        "occupied",
-                        "cleaning",
-                        "maintenance",
-                      ] as RoomStatus[]
-                    ).map((st) => (
-                      <Button
-                        key={st}
-                        size="sm"
-                        variant={room.status === st ? "default" : "outline"}
-                        className="h-7 text-[11px] capitalize"
-                        onClick={() =>
-                          updateRoom(room.id, {
-                            status: st,
-                            expected_free_at:
-                              st === "occupied"
-                                ? new Date(
-                                    Date.now() + 12 * 3600 * 1000
-                                  ).toISOString()
-                                : st === "cleaning"
-                                ? new Date(
-                                    Date.now() + 30 * 60 * 1000
-                                  ).toISOString()
-                                : null,
-                          })
+                  <Card key={room.id} className="p-4 space-y-3 rounded-2xl">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="font-bold">Room {room.room_number}</h3>
+                        <p className="text-xs text-slate-500">
+                          {room.room_type} • {formatINR(room.rate_per_night)}
+                          /night
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          room.status === "available"
+                            ? "success"
+                            : room.status === "occupied"
+                            ? "warning"
+                            : "secondary"
                         }
+                        className="capitalize"
                       >
-                        {st}
-                      </Button>
-                    ))}
-                    {room.status === "occupied" && (
-                      <HoldToConfirmButton
-                        label="Checkout Room"
-                        holdingLabel="Checking Out..."
-                        onConfirm={() =>
-                          updateRoom(room.id, {
-                            status: "cleaning",
-                            current_guest_name: null,
-                            expected_free_at: new Date(
-                              Date.now() + 30 * 60 * 1000
-                            ).toISOString(),
-                          })
-                        }
-                      />
-                    )}
-                  </div>
-                </Card>
-              ))}
+                        {room.status}
+                      </Badge>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          "available",
+                          "occupied",
+                          "cleaning",
+                          "maintenance",
+                        ] as RoomStatus[]
+                      ).map((st) => (
+                        <Button
+                          key={st}
+                          size="sm"
+                          variant={room.status === st ? "default" : "outline"}
+                          className="h-7 text-[11px] capitalize"
+                          onClick={() =>
+                            updateRoom(room.id, {
+                              status: st,
+                              expected_free_at:
+                                st === "occupied"
+                                  ? new Date(
+                                      Date.now() + 12 * 3600 * 1000
+                                    ).toISOString()
+                                  : st === "cleaning"
+                                  ? new Date(
+                                      Date.now() + 30 * 60 * 1000
+                                    ).toISOString()
+                                  : null,
+                            })
+                          }
+                        >
+                          {st}
+                        </Button>
+                      ))}
+                      {room.status === "occupied" && (
+                        <HoldToConfirmButton
+                          label="Checkout Room"
+                          holdingLabel="Checking Out..."
+                          onConfirm={() =>
+                            updateRoom(room.id, {
+                              status: "cleaning",
+                              current_guest_name: null,
+                              expected_free_at: new Date(
+                                Date.now() + 30 * 60 * 1000
+                              ).toISOString(),
+                            })
+                          }
+                        />
+                      )}
+                    </div>
+                  </Card>
+                ))}
             </div>
           </section>
         )}
@@ -791,8 +995,8 @@ function StaffDashboardContent() {
         {/* MENU & OUT-OF-STOCK MANAGEMENT */}
         {isOwnerOrManager && ownerTab === "menu" && tenant.enable_restaurant && (
           <section className="space-y-4">
-            <Card className="p-4">
-              <div className="flex flex-wrap items-center gap-2">
+            <Card className="p-4 rounded-2xl">
+              <div className="flex flex-wrap items-center gap-3">
                 <Input
                   placeholder="New Dish Name"
                   value={newItemName}
@@ -844,7 +1048,7 @@ function StaffDashboardContent() {
                 .map((item) => (
                   <Card
                     key={item.id}
-                    className="p-3 flex items-center justify-between gap-3"
+                    className="p-3.5 flex items-center justify-between gap-3 rounded-2xl"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <UtensilsCrossed className="h-4 w-4 text-slate-400 shrink-0" />
@@ -872,10 +1076,8 @@ function StaffDashboardContent() {
         {/* THERMAL PRINT-READY BILLING & GST */}
         {isOwnerOrManager && ownerTab === "billing" && (
           <section className="grid gap-6 md:grid-cols-2">
-            <Card className="p-5 space-y-4">
-              <CardTitle className="text-base">
-                Settle & Print Bill
-              </CardTitle>
+            <Card className="p-5 space-y-4 rounded-2xl">
+              <CardTitle className="text-base">Settle & Print Bill</CardTitle>
               <div>
                 <label className="text-xs font-medium text-slate-600">
                   Select Room / Table
@@ -935,8 +1137,10 @@ function StaffDashboardContent() {
               </Button>
             </Card>
 
-            {/* Thermal Receipt Preview */}
-            <Card id="thermal-receipt" className="p-5 font-mono text-xs space-y-3 bg-white">
+            <Card
+              id="thermal-receipt"
+              className="p-5 font-mono text-xs space-y-3 bg-white rounded-2xl"
+            >
               <div className="text-center border-b border-dashed border-slate-300 pb-2">
                 <p className="font-bold text-sm">{tenant.name}</p>
                 {tenant.gstin && <p>GSTIN: {tenant.gstin}</p>}
@@ -951,14 +1155,16 @@ function StaffDashboardContent() {
                     <span>{formatINR(f.amount)}</span>
                   </div>
                 ))}
-                {sourceUnpaidOrders.flatMap((o) => o.items).map((item) => (
-                  <div key={item.id} className="flex justify-between">
-                    <span>
-                      {item.quantity}x {item.item_name}
-                    </span>
-                    <span>{formatINR(item.unit_price * item.quantity)}</span>
-                  </div>
-                ))}
+                {sourceUnpaidOrders
+                  .flatMap((o) => o.items)
+                  .map((item) => (
+                    <div key={item.id} className="flex justify-between">
+                      <span>
+                        {item.quantity}x {item.item_name}
+                      </span>
+                      <span>{formatINR(item.unit_price * item.quantity)}</span>
+                    </div>
+                  ))}
                 {billGrandTotal === 0 && (
                   <p className="text-center text-slate-400 py-3">
                     No unpaid items
@@ -998,7 +1204,7 @@ export default function StaffPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
+        <div className="min-h-screen flex items-center justify-center text-sm text-slate-500 bg-[#F8F7F4]">
           Loading Staff Dashboard...
         </div>
       }
