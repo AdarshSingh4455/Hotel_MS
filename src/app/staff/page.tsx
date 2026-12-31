@@ -369,6 +369,41 @@ function StaffDashboardContent() {
       </header>
 
       <main className="mx-auto max-w-6xl p-4 sm:p-6 space-y-6">
+        {/* Staff Workspace Hero Strip */}
+        <section
+          className="rounded-2xl p-5 text-white shadow-lg flex flex-wrap items-center justify-between gap-4"
+          style={{
+            background: `linear-gradient(135deg, ${tenant.primary_color} 0%, #0f172a 100%)`,
+          }}
+        >
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">
+              Operations Console • {tenant.business_type.toUpperCase()}
+            </p>
+            <h2 className="text-xl sm:text-2xl font-extrabold">
+              Welcome back, {currentUser.name}
+            </h2>
+            <p className="text-xs text-white/80">
+              Live KDS, Service Alerts & Billing stay synced automatically across
+              all devices.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/guest?tenant=${tenant.slug}&${
+                tenant.enable_hotel ? "room=101" : "table=T1"
+              }`}
+            >
+              <Button
+                size="sm"
+                className="bg-white text-slate-950 hover:bg-slate-100 font-semibold"
+              >
+                Preview Guest QR
+              </Button>
+            </Link>
+          </div>
+        </section>
+
         {/* Owner Revenue Summary Strip */}
         {isOwnerOrManager && (
           <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">

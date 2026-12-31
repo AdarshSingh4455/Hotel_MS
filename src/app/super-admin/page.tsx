@@ -150,7 +150,42 @@ export default function SuperAdminPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl p-4 sm:p-6 grid gap-6 lg:grid-cols-3">
+      <main className="mx-auto max-w-6xl p-4 sm:p-6 space-y-6">
+        {/* Super Admin Platform Hero */}
+        <section className="rounded-2xl bg-gradient-to-r from-slate-950 via-slate-900 to-sky-950 p-6 text-white shadow-lg flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <Badge className="bg-sky-500/20 text-sky-300 border-sky-500/30">
+              Platform Control Tower
+            </Badge>
+            <h2 className="text-xl sm:text-2xl font-extrabold">
+              Multi-Tenant SaaS Overview
+            </h2>
+            <p className="text-xs text-slate-300">
+              Onboard properties, toggle 3-in-1 modules, and control subscription
+              locks in real time.
+            </p>
+          </div>
+          <div className="flex gap-4 text-center">
+            <div className="rounded-xl bg-white/10 px-4 py-2">
+              <p className="text-lg font-extrabold">{state.tenants.length}</p>
+              <p className="text-[11px] text-slate-300">Tenants</p>
+            </div>
+            <div className="rounded-xl bg-white/10 px-4 py-2">
+              <p className="text-lg font-extrabold text-emerald-400">
+                {
+                  state.tenants.filter(
+                    (t) =>
+                      t.is_active &&
+                      !isSubscriptionExpired(t.subscription_expires_at)
+                  ).length
+                }
+              </p>
+              <p className="text-[11px] text-slate-300">Active</p>
+            </div>
+          </div>
+        </section>
+
+        <div className="grid gap-6 lg:grid-cols-3">
         {/* Onboard New Tenant */}
         <Card className="lg:col-span-1 h-fit">
           <CardHeader>
@@ -440,6 +475,7 @@ export default function SuperAdminPage() {
               </Card>
             );
           })}
+        </div>
         </div>
       </main>
     </div>
